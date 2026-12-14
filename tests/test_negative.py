@@ -50,7 +50,21 @@ CASES = [
     ("varvalue", {"$value": 1}, True),
     ("varvalue", {"$type": "varvalue", "$value": 1}, True),
     ("varvalue", {"$type": "$message", "$value": {}}, True),
-    ("varvalue", {"$type": "double[]", "$value": ["x"]}, False),  # inner value is not typed by the schema
+    ("varvalue", {"$type": "double[]", "$value": ["x"]}, True),   # the schema checks varvalues of primitive types
+    ("varvalue", {"$type": "double[]", "$value": [1], "$schema": "x"}, True),
+    ("double[3]", [1, 2, {"$value": 3}], True),    # the elements of an array are plain
+    ("double", {"$value": 1, "$robotraconteur-robdef": []}, True),
+    ("double", {"$b64value": "AAAAAAAA+D9="}, False),  # unused bits set; the schema checks only the characters
+    ("double", {"$b64value": "AAAAAAAA+D8"}, False),   # no padding
+    ("double[*]", {"$b64value": "AAAAAAAA+D8="}, True),  # base64 only for the array of a multidim array
+    ("double[*]", {"dims": [1], "array": {"$type": "double[1]", "$value": [1]}}, True),
+    ("double[2]", {"$type": "double[3]", "$value": [1, 2]}, False),  # the stated length is checked by readers
+    ("double[]", {"$type": "double[*]", "$value": [1]}, True),
+    ("double[*]", {"dims": [1], "array": [1], "x": 1}, True),
+    ("int32", "1", True),
+    (POSE, {**POSE_OK, "end": 1}, True),            # keywords are not field names
+    (POSE, {**POSE_OK, "position": {"$value": POSE_OK["position"], "$schema": "x"}}, True),
+    (f"{S3}.testenum1", {"value": 1}, True),
     (POSE, {**POSE_OK, "bad name": 1}, True),      # unknown fields must have valid names in the schema
     (POSE, {"orientation": POSE_OK["orientation"]}, True),
     (POSE, {**POSE_OK, "$meta": 1}, True),

@@ -95,8 +95,8 @@ class Gen:
             return self.scalar(t.base)
         nt = self.reg.get(t.base)
         if nt.kind == "enum":
-            name = r.choice(list(nt.values))
-            return name
+            # Enums are written as their number. A number without a name is allowed too
+            return r.choice(list(nt.values.values()) + [12345])
         if nt.kind == "struct":
             if r.random() < 0.1 or depth >= self.max_depth:
                 return None

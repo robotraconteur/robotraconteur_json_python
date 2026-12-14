@@ -18,11 +18,29 @@ PRIMITIVES = {
 NUMERIC = {k: v for k, v in PRIMITIVES.items() if k != "string"}
 CODE_TO_NAME = {v: k for k, v in PRIMITIVES.items()}
 
-NAME_RE = r"[a-zA-Z](?:\w*[a-zA-Z0-9])?"
+NAME_RE = r"[a-zA-Z](?:[a-zA-Z0-9_]*[a-zA-Z0-9])?"
+# A VALUE_TYPE of the service definition grammar, with named types fully qualified. Lengths and dimensions are greater
+# than zero without leading zeros, and a trailing comma is written only after a single dimension, as in double[3,].
 TYPE_RE = re.compile(
-    r"^(?P<base>" + NAME_RE + r"(?:\." + NAME_RE + r")*)"
-    r"(?:\[(?P<arr>[0-9]+-?|\*|[0-9]+(?:,[0-9]+)*,?)?\])?"
-    r"(?:\{(?P<cont>list|int32|string)\})?$")
+    r"(?P<base>" + NAME_RE + r"(?:\." + NAME_RE + r")*)"
+    r"(?:\[(?P<arr>[1-9][0-9]*[-,]?|\*|[1-9][0-9]*(?:,[1-9][0-9]*)+)?\])?"
+    r"(?:\{(?P<cont>list|int32|string)\})?")
+
+# The keywords of service definitions, which cannot be names, such as the names of fields
+KEYWORDS = frozenset(
+    "object end option service struct import implements field property function event objref pipe callback wire "
+    "memory void int8 uint8 int16 uint16 int32 uint32 int64 uint64 single double string varvalue varobject exception "
+    "using constant enum pod namedarray cdouble csingle bool stdver".split())
+
+# Other names that service definitions reserve: these names, and names that start with these prefixes in any upper and
+# lower case combination
+RESERVED_NAMES = frozenset(("this", "self", "Me"))
+RESERVED_PREFIXES = ("rr", "robotraconteur", "get_", "set_", "async_")
+
+
+def is_reserved_name(name) -> bool:
+    """Whether name is a keyword or another name that service definitions reserve"""
+    return name in KEYWORDS or name in RESERVED_NAMES or name.lower().startswith(RESERVED_PREFIXES)
 
 
 @dataclass(frozen=True)
@@ -76,10 +94,16 @@ class TypeDef:
 
 
 def parse_type(s: str) -> TypeDef:
-    """Parse a type string, as written in a service definition or a "$type" """
-    m = TYPE_RE.match(s)
+    """Parse a type string, as written in a "$type": a primitive or a fully qualified named type, with an optional
+    array and container. Whether a named type exists, and may be an array, is left to the registry."""
+    m = TYPE_RE.fullmatch(s) if isinstance(s, str) else None
     if not m:
         raise ValueError(f"invalid type {s!r}")
+    base = m.group("base")
+    if base not in PRIMITIVES and base != "varvalue" and "." not in base:
+        raise ValueError(f"invalid type {s!r}: named types must be fully qualified")
+    if base in ("string", "varvalue") and "[" in s:
+        raise ValueError(f"invalid type {s!r}: {base} cannot be an array")
     arr = m.group("arr")
     array, length, varlen = None, (), False
     if "[" in s:

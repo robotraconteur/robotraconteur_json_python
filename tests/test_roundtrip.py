@@ -133,7 +133,7 @@ def check_type(env, type_str):
             assert bytes(RRP.MessageElementToBytes(to_swig(e4), 4)) == bytes(RRP.MessageElementToBytes(s2, 4))
         mc = element_to_json(e2, compact=True)
         env.base.validate({"$type": "$messageelement", "$value": mc})
-        assert to_bytes(element_from_json(mc, v2=True)) == ref_bytes
+        assert to_bytes(element_from_json(mc)) == ref_bytes
 
 
 @pytest.mark.parametrize("type_str", PRIMITIVE_TYPES)

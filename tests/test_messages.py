@@ -55,7 +55,8 @@ def random_message(env, r: random.Random, ver):
             el = env.codec.from_json(gen.value(t), t)
             el.name = f"p{k}"
             e.elements.append(to_swig(el))
-        e.EntryFlags = V2_ENTRY if ver == 2 else (r.randint(0, 255) & ~0x02) | 0x01
+        # Random flags, but always a service path string (the bindings hold no path code) and a member name.
+        e.EntryFlags = V2_ENTRY if ver == 2 else (r.randint(0, 255) & ~0x02) | 0x01 | r.choice([0x04, 0x08])
         m.entries.append(e)
     if ver == 2:
         h.MessageFlags = V2_HEADER
@@ -71,9 +72,28 @@ def test_message_roundtrip(env, ver, seed):
     r = random.Random(seed * 10 + ver)
     original = bytes(RRP.MessageToBytes(random_message(env, r, ver), ver))
     m = RRP.MessageFromBytes(original)
-    for b64 in (False, True):
-        j = message_to_json(m, b64=b64)
+    for opts in ({"b64": False}, {"b64": True}, {"b64_array_length_threshold": 3}):
+        j = message_to_json(m, **opts)
         text = json.dumps({"$type": "$message", "$value": j}, allow_nan=False)
         env.base.validate(json.loads(text))
         m2 = message_from_json(json.loads(text)["$value"])
         assert bytes(RRP.MessageToBytes(m2, ver)) == original
+
+
+def test_element_needs_name_or_number():
+    """A message element has ElementName, ElementNameCode or ElementNumber, when read and when written"""
+    from robotraconteur_json import CodecError
+    from robotraconteur_json.element import Element
+    from robotraconteur_json.message_codec import element_from_json, element_to_json
+
+    for ok in ({"ElementName": "", "ElementType": 0, "Data": None},
+               {"ElementNameCode": 3, "ElementType": 0, "Data": None},
+               {"ElementNumber": 0, "ElementType": 0, "Data": None}):
+        out = element_to_json(element_from_json(ok))
+        assert {k: out[k] for k in ok} == ok
+    for bad in ({"ElementType": 0, "Data": None}, {"ElementFlags": 1, "ElementType": 0, "Data": None}):
+        with pytest.raises(CodecError, match="ElementName, ElementNameCode or ElementNumber"):
+            element_from_json(bad)
+    # An element whose flags give neither a name nor a number cannot be written
+    with pytest.raises(CodecError, match="name or a number"):
+        element_to_json(Element(type=0, data=None, flags=0))
